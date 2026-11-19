@@ -2,6 +2,8 @@ package com.tarasov.tic_tac_toe.screens
 
 import com.tarasov.tic_tac_toe.data.User
 import com.tarasov.tic_tac_toe.data.remote.ws.LobbyEvent
+import com.tarasov.tic_tac_toe.screens.lobbyScreen.LobbyUiState
+import com.tarasov.tic_tac_toe.screens.lobbyScreen.applyLobbyEvent
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

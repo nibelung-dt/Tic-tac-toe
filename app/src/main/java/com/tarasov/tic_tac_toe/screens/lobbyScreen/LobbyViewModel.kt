@@ -1,11 +1,11 @@
-package com.tarasov.tic_tac_toe.screens
+package com.tarasov.tic_tac_toe.screens.lobbyScreen
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tarasov.tic_tac_toe.data.ApiResult
+import com.tarasov.tic_tac_toe.data.LobbyRepository
 import com.tarasov.tic_tac_toe.data.WebsocketEvent
 import com.tarasov.tic_tac_toe.data.WebsocketRepository
-import com.tarasov.tic_tac_toe.data.LobbyRepository
 import com.tarasov.tic_tac_toe.ui.toUserMessage
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
 
 class LobbyViewModel(
     private val lobbyRepository: LobbyRepository,

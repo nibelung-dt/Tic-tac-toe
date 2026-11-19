@@ -1,4 +1,4 @@
-package com.tarasov.tic_tac_toe.screens
+package com.tarasov.tic_tac_toe.screens.lobbyScreen
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

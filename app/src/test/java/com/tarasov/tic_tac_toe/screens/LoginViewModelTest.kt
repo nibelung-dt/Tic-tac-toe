@@ -3,6 +3,8 @@ package com.tarasov.tic_tac_toe.screens
 import app.cash.turbine.test
 import com.tarasov.tic_tac_toe.data.ApiResult
 import com.tarasov.tic_tac_toe.data.AuthRepository
+import com.tarasov.tic_tac_toe.screens.loginScreen.LoginUiState
+import com.tarasov.tic_tac_toe.screens.loginScreen.LoginViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

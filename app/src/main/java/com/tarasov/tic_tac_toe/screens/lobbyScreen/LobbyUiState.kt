@@ -1,4 +1,4 @@
-package com.tarasov.tic_tac_toe.screens
+package com.tarasov.tic_tac_toe.screens.lobbyScreen
 
 import android.util.Log
 import com.tarasov.tic_tac_toe.data.User

@@ -2,8 +2,8 @@ package com.tarasov.tic_tac_toe.navigation
 
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
-import com.tarasov.tic_tac_toe.screens.LobbyRoute
-import com.tarasov.tic_tac_toe.screens.LoginRoute
+import com.tarasov.tic_tac_toe.screens.lobbyScreen.LobbyRoute
+import com.tarasov.tic_tac_toe.screens.loginScreen.LoginRoute
 import com.tarasov.tic_tac_toe.screens.gameScreen.GameScreenRoute
 
 /**

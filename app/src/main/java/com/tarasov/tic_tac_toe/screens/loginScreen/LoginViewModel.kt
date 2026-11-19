@@ -1,4 +1,4 @@
-package com.tarasov.tic_tac_toe.screens
+package com.tarasov.tic_tac_toe.screens.loginScreen
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

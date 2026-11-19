@@ -21,15 +21,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tarasov.tic_tac_toe.ui.theme.TictactoeTheme
 import org.koin.androidx.compose.koinViewModel
 import androidx.compose.material3.Button
-import com.tarasov.tic_tac_toe.screens.LobbyScreen
-import com.tarasov.tic_tac_toe.screens.LobbyViewModel
 
 
 @Composable
