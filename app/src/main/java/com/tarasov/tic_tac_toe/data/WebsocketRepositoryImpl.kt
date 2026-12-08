@@ -1,7 +1,6 @@
 package com.tarasov.tic_tac_toe.data
 
 import android.util.Log
-import com.tarasov.tic_tac_toe.data.remote.ws.Greeting
 import com.tarasov.tic_tac_toe.data.remote.ws.LobbyEvent
 import com.tarasov.tic_tac_toe.data.remote.ws.StompClient
 import kotlinx.coroutines.CoroutineScope
@@ -69,10 +68,6 @@ class WebsocketRepositoryImpl(
             }
 
             is StompClient.Event.Message -> when (event.destination) {
-                GREETING_DESTINATION -> {
-                    _events.tryEmit(WebsocketEvent.Greeting(decodeGreeting(event.body)))
-                }
-
                 //TODO можно объединить LOBBY_DESTINATION и LOBBY_SNAPSHOT_DESTINATION
                 LOBBY_DESTINATION -> {
                     Log.d("MY_LOG", "LOBBY_DESTINATION: event.body = ${event.body}")
@@ -106,16 +101,6 @@ class WebsocketRepositoryImpl(
             is StompClient.Event.Disconnected -> _events.tryEmit(WebsocketEvent.Disconnected)
         }
     }
-
-    /**
-     * Бэкенд присылает JSON вида {"content": "Hello, ..."}.
-     * Если сообщение не удалось разобрать — показываем сырое тело, чтобы оно не пропало.
-     */
-    private fun decodeGreeting(body: String): String =
-        runCatching { json.decodeFromString(Greeting.serializer(), body) }
-            .getOrNull()
-            ?.content
-            ?: body
 
     private fun decodeLobbyEvent(body: String): LobbyEvent? =
         runCatching { json.decodeFromString(LobbyEvent.serializer(), body) }

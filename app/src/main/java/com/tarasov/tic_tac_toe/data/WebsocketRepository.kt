@@ -10,8 +10,6 @@ sealed interface WebsocketEvent {
 
     data object Connected : WebsocketEvent
 
-    /** Приветствие из @SubscribeMapping("/greeting") — приходит сразу после CONNECT. */
-    data class Greeting(val text: String) : WebsocketEvent
 
     /** Событие лобби, полученное после подписки на /app/lobby. */
     data class LobbyEventReceived(val lobbyEvent: LobbyEvent) : WebsocketEvent

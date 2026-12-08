@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tarasov.tic_tac_toe.data.ApiResult
 import com.tarasov.tic_tac_toe.data.AuthRepository
-import com.tarasov.tic_tac_toe.ui.toUserMessage
+import com.tarasov.tic_tac_toe.data.remote.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

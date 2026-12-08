@@ -3,7 +3,9 @@ package com.tarasov.tic_tac_toe.data.remote
 import com.tarasov.tic_tac_toe.data.User
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 
 
 @Serializable
@@ -18,7 +20,4 @@ interface LobbyApi {
 
     @GET("lobby/getUsers")
     suspend fun getUsers(): List<User>
-
-    // @POST("lobby/invite")
-    // suspend fun inviteToGame(@Body id: Long)
 }

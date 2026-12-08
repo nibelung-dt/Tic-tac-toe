@@ -60,8 +60,6 @@ fun LobbyScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        Greeting(uiState)
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -85,7 +83,7 @@ fun LobbyScreen(
                     items(items = uiState.users) { user ->
                         UserItem(
                             user = user,
-                            onInviteClick = { onInviteClick(0L) },
+                            onInviteClick = { onInviteClick(user.id) }, //TODO сюда нужно отправлять id инвайта
                             onEnterToGame = { onEnterToGame() }
                         )
                         Spacer(modifier = Modifier.height(10.dp))
@@ -96,32 +94,32 @@ fun LobbyScreen(
     }
 }
 
-@Composable
-fun Greeting(uiState: LobbyUiState) {
-    if (uiState.greeting != null || uiState.socketError != null) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            uiState.greeting?.let { greeting ->
-                Text(
-                    text = greeting,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            uiState.socketError?.let { error ->
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
-    }
-}
+//@Composable
+//fun Greeting(uiState: LobbyUiState) {
+//    if (uiState.greeting != null || uiState.socketError != null) {
+//        Column(
+//            modifier = Modifier
+//                .fillMaxWidth()
+//                .padding(horizontal = 16.dp, vertical = 12.dp),
+//            horizontalAlignment = Alignment.CenterHorizontally,
+//            verticalArrangement = Arrangement.spacedBy(4.dp),
+//        ) {
+//            uiState.greeting?.let { greeting ->
+//                Text(
+//                    text = greeting,
+//                    style = MaterialTheme.typography.titleMedium,
+//                )
+//            }
+//            uiState.socketError?.let { error ->
+//                Text(
+//                    text = error,
+//                    style = MaterialTheme.typography.bodySmall,
+//                    color = MaterialTheme.colorScheme.error,
+//                )
+//            }
+//        }
+//    }
+//}
 
 @Composable
 private fun ErrorState(

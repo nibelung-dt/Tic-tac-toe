@@ -6,7 +6,7 @@ import com.tarasov.tic_tac_toe.data.ApiResult
 import com.tarasov.tic_tac_toe.data.LobbyRepository
 import com.tarasov.tic_tac_toe.data.WebsocketEvent
 import com.tarasov.tic_tac_toe.data.WebsocketRepository
-import com.tarasov.tic_tac_toe.ui.toUserMessage
+import com.tarasov.tic_tac_toe.data.remote.toUserMessage
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +54,7 @@ class LobbyViewModel(
 
     fun inviteToGame(id: Long) {
         viewModelScope.launch {
-            when (val result = lobbyRepository.inviteToGame(id)) {
+            when (val result = lobbyRepository.sendInvite(id)) {
                 is ApiResult.Success -> Unit
                 is ApiResult.HttpError -> _uiState.update {
                     it.copy(
@@ -72,10 +72,6 @@ class LobbyViewModel(
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             websocketRepository.events.collect { event ->
                 when (event) {
-                    is WebsocketEvent.Greeting -> _uiState.update {
-                        it.copy(greeting = event.text, socketError = null)
-                    }
-
                     is WebsocketEvent.LobbyEventReceived -> _uiState.update {
                         it.applyLobbyEvent(event.lobbyEvent)
                     }
