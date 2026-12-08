@@ -1,6 +1,8 @@
 package com.tarasov.tic_tac_toe.di
 
 import com.tarasov.tic_tac_toe.BuildConfig
+import com.tarasov.tic_tac_toe.data.AuthTokenStore
+import com.tarasov.tic_tac_toe.data.remote.InvitesApi
 import com.tarasov.tic_tac_toe.data.remote.LobbyApi
 import com.tarasov.tic_tac_toe.data.remote.LoginApi
 import com.tarasov.tic_tac_toe.data.remote.ws.StompClient
@@ -56,8 +58,24 @@ val networkModule = module {
     }
 
     single {
+        val tokenStore = get<AuthTokenStore>()
+
         OkHttpClient.Builder()
             .addInterceptor(get<HttpLoggingInterceptor>())
+            // Все защищённые эндпоинты (/lobby/*, /api/invites/*) ждут JWT
+            // в заголовке Authorization: Bearer (api-docs.yaml, security.bearerAuth).
+            // Добавляем его после логгера, чтобы токен не попадал в логи.
+            .addInterceptor { chain ->
+                val token = tokenStore.token
+                val request = if (token.isNullOrBlank()) {
+                    chain.request()
+                } else {
+                    chain.request().newBuilder()
+                        .header("Authorization", "Bearer $token")
+                        .build()
+                }
+                chain.proceed(request)
+            }
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
@@ -78,6 +96,8 @@ val networkModule = module {
     single<LoginApi> { get<Retrofit>().create(LoginApi::class.java) }
 
     single<LobbyApi> { get<Retrofit>().create(LobbyApi::class.java) }
+
+    single<InvitesApi> { get<Retrofit>().create(InvitesApi::class.java) }
 
     /**
      * WebSocket-клиент STOMP. Отдельный OkHttpClient на базе общего:

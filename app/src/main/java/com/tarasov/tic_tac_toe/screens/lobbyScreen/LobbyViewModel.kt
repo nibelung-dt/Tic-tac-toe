@@ -23,8 +23,10 @@ class LobbyViewModel(
     val uiState: StateFlow<LobbyUiState> = _uiState.asStateFlow()
 
     init {
-        websocketRepository.connect()
+        // Сначала подписываемся на события, потом подключаемся: SharedFlow
+        // не хранит историю, и SNAPSHOT, пришедший до коллектора, был бы потерян.
         observeSocketEvents()
+        websocketRepository.connect()
         getUsers()
     }
 
