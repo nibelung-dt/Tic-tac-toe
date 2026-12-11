@@ -1,6 +1,8 @@
 package com.tarasov.tic_tac_toe.data
 
 import android.util.Log
+import com.tarasov.tic_tac_toe.data.remote.ws.GameStartedEvent
+import com.tarasov.tic_tac_toe.data.remote.ws.InviteEvent
 import com.tarasov.tic_tac_toe.data.remote.ws.LobbyEvent
 import com.tarasov.tic_tac_toe.data.remote.ws.StompClient
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 
 class WebsocketRepositoryImpl(
@@ -31,6 +34,28 @@ class WebsocketRepositoryImpl(
     )
     override val events: SharedFlow<WebsocketEvent> = _events.asSharedFlow()
 
+    /**
+     * true, если SUBSCRIBE-фреймы уже отправлены для текущего соединения.
+     *
+     * StompClient при реконнекте сам восстанавливает activeSubscriptions,
+     * поэтому повторная подписка из обработчика Connected дала бы дубли событий
+     * (два SNAPSHOT, два приглашения и т.п.).
+     */
+    @Volatile
+    private var subscriptionsCreated = false
+
+    /**
+     * id персональных подписок. Для user destinations брокер подменяет
+     * destination на `/queue/...-user{sessionId}`, поэтому входящие сообщения
+     * надёжнее сопоставлять по subscription id, а не по destination.
+     * StompClient восстанавливает подписки с теми же id после реконнекта.
+     */
+    @Volatile
+    private var inviteSubscriptionId: String? = null
+
+    @Volatile
+    private var gameStartedSubscriptionId: String? = null
+
     init {
         scope.launch {
             stompClient.events.collect { event ->
@@ -49,6 +74,11 @@ class WebsocketRepositoryImpl(
     }
 
     override fun disconnect() {
+        // StompClient.disconnect() очищает activeSubscriptions, значит при
+        // следующем connect() подписки нужно создать заново.
+        subscriptionsCreated = false
+        inviteSubscriptionId = null
+        gameStartedSubscriptionId = null
         stompClient.disconnect()
     }
 
@@ -57,40 +87,26 @@ class WebsocketRepositoryImpl(
             is StompClient.Event.Connected -> {
                 _events.tryEmit(WebsocketEvent.Connected)
 
-                // @SubscribeMapping: сервер отвечает прямо в эту сессию,
-                // /app — префикс приложения, заданный в конфигурации Spring.
-                stompClient.subscribe(GREETING_DESTINATION)
-                // /lobby — destination брокера: сюда приходит SNAPSHOT,
-                // а дальше USER_ONLINE / USER_OFFLINE по мере подключения игроков.
-                stompClient.subscribe(LOBBY_SNAPSHOT_DESTINATION)
-
-                stompClient.subscribe(LOBBY_DESTINATION)
+                // Подписываемся только один раз: при реконнекте StompClient
+                // восстановит подписки сам.
+                if (!subscriptionsCreated) {
+                    subscriptionsCreated = true
+                    subscribeToServerEvents()
+                }
             }
 
-            is StompClient.Event.Message -> when (event.destination) {
-                //TODO можно объединить LOBBY_DESTINATION и LOBBY_SNAPSHOT_DESTINATION
-                LOBBY_DESTINATION -> {
-                    Log.d("MY_LOG", "LOBBY_DESTINATION: event.body = ${event.body}")
-                    Log.d("MY_LOG", "LOBBY_DESTINATION: event.destination = ${event.destination}")
-                    val lobbyEvent = decodeLobbyEvent(event.body)
-                    if (lobbyEvent != null) {
-                        _events.tryEmit(WebsocketEvent.LobbyEventReceived(lobbyEvent))
-                    } else {
-                        _events.tryEmit(WebsocketEvent.Error("Не удалось разобрать событие лобби"))
-                    }
-                }
-                LOBBY_SNAPSHOT_DESTINATION -> {
-                    Log.d("MY_LOG", "LOBBY_SNAPSHOT_DESTINATION: lobbyEvent.users")
+            is StompClient.Event.Message -> {
+                when {
+                    (inviteSubscriptionId != null &&
+                        event.subscriptionId == inviteSubscriptionId) ||
+                        event.destination == INVITE_QUEUE -> emitInvite(event.body)
 
-                    val lobbyEvent = decodeLobbyEvent(event.body)
+                    (gameStartedSubscriptionId != null &&
+                        event.subscriptionId == gameStartedSubscriptionId) ||
+                        event.destination == GAME_STARTED_QUEUE -> emitGameStarted(event.body)
 
-                    Log.d("MY_LOG", "lobbyEvent.users = ${lobbyEvent?.users}")
-
-                    if (lobbyEvent != null) {
-                        _events.tryEmit(WebsocketEvent.LobbyEventReceived(lobbyEvent))
-                    } else {
-                        _events.tryEmit(WebsocketEvent.Error("Не удалось разобрать событие лобби"))
-                    }
+                    event.destination == LOBBY_DESTINATION ||
+                        event.destination == LOBBY_SNAPSHOT_DESTINATION -> emitLobbyEvent(event.body)
                 }
             }
 
@@ -102,9 +118,48 @@ class WebsocketRepositoryImpl(
         }
     }
 
-    private fun decodeLobbyEvent(body: String): LobbyEvent? =
-        runCatching { json.decodeFromString(LobbyEvent.serializer(), body) }
-            .onFailure { Log.e(TAG, "Не удалось разобрать LobbyEvent: $body", it) }
+    private fun subscribeToServerEvents() {
+        // @SubscribeMapping: сервер отвечает прямо в эту сессию.
+        stompClient.subscribe(GREETING_DESTINATION)
+        stompClient.subscribe(LOBBY_SNAPSHOT_DESTINATION)
+        stompClient.subscribe(LOBBY_DESTINATION)
+        // Персональные очереди: у каждого клиента своя STOMP-сессия.
+        inviteSubscriptionId = stompClient.subscribe(INVITE_QUEUE)
+        gameStartedSubscriptionId = stompClient.subscribe(GAME_STARTED_QUEUE)
+    }
+
+    private fun emitLobbyEvent(body: String) {
+        val lobbyEvent = decodeEvent(LobbyEvent.serializer(), body, "LobbyEvent")
+        if (lobbyEvent != null) {
+            _events.tryEmit(WebsocketEvent.LobbyEventReceived(lobbyEvent))
+        } else {
+            _events.tryEmit(WebsocketEvent.Error("Не удалось разобрать событие лобби"))
+        }
+    }
+
+    private fun emitInvite(body: String) {
+        Log.d(TAG, "INVITE_QUEUE: body = $body")
+        val invite = decodeEvent(InviteEvent.serializer(), body, "InviteEvent")
+        if (invite != null) {
+            _events.tryEmit(WebsocketEvent.InviteReceived(invite))
+        } else {
+            _events.tryEmit(WebsocketEvent.Error("Не удалось разобрать приглашение"))
+        }
+    }
+
+    private fun emitGameStarted(body: String) {
+        Log.d(TAG, "GAME_STARTED_QUEUE: body = $body")
+        val game = decodeEvent(GameStartedEvent.serializer(), body, "GameStartedEvent")
+        if (game != null) {
+            _events.tryEmit(WebsocketEvent.GameStartedReceived(game))
+        } else {
+            _events.tryEmit(WebsocketEvent.Error("Не удалось разобрать старт игры"))
+        }
+    }
+
+    private fun <T> decodeEvent(serializer: KSerializer<T>, body: String, name: String): T? =
+        runCatching { json.decodeFromString(serializer, body) }
+            .onFailure { Log.e(TAG, "Не удалось разобрать $name: $body", it) }
             .getOrNull()
 
     private companion object {
@@ -114,13 +169,18 @@ class WebsocketRepositoryImpl(
         const val GREETING_DESTINATION = "/app/greeting"
 
         /**
-         * События лобби сервер рассылает через SimpMessagingTemplate
-         * в `/lobby` (broker destination, без application prefix).
+         * Снимок лобби: ответ на подписку приходит в ту же подписку.
+         * `/lobby` напрямую сервер отдаёт 403, поэтому используется `/app/lobby`.
          */
-        const val LOBBY_SNAPSHOT_DESTINATION = "/app/lobby" // если сделать /lobby , то сервер возвращает 403
+        const val LOBBY_SNAPSHOT_DESTINATION = "/app/lobby"
+
+        /** Изменения присутствия рассылаются через broker destination. */
         const val LOBBY_DESTINATION = "/topic/lobby"
+
+        /** Персональные события из stomp-protocol.md. */
+        const val INVITE_QUEUE = "/user/queue/invite"
+        const val GAME_STARTED_QUEUE = "/user/queue/gameStarted"
 
         const val TAG = "MY_LOG"
     }
 }
-// snapshot

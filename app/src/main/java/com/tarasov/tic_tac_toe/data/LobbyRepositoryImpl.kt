@@ -28,7 +28,7 @@ class LobbyRepositoryImpl(
      * Бэкенд отвечает `Invite`, но экрану для отклонения достаточно факта успеха.
      */
     override suspend fun declineToGame(inviteId: UUID): ApiResult<Unit> =
-        safeApiCall { invitesApi.declineInvite(inviteId) }.map { Unit }
+        safeApiCall { invitesApi.declineInvite(inviteId) }.map { Unit } //TODO возможно, нужно использовать Invite от сервера
 
     override suspend fun getPendingInvites(): ApiResult<List<Invite>> =
         safeApiCall { invitesApi.getPendingInvites() }

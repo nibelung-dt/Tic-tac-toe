@@ -2,6 +2,8 @@ package com.tarasov.tic_tac_toe.screens.lobbyScreen
 
 import android.util.Log
 import com.tarasov.tic_tac_toe.data.User
+import com.tarasov.tic_tac_toe.data.remote.ws.GameStartedEvent
+import com.tarasov.tic_tac_toe.data.remote.ws.InviteEvent
 import com.tarasov.tic_tac_toe.data.remote.ws.LobbyEvent
 
 data class LobbyUiState(
@@ -14,6 +16,20 @@ data class LobbyUiState(
     val greeting: String? = null,
     /** Ошибка WebSocket-соединения (не влияет на HTTP-часть экрана). */
     val socketError: String? = null,
+    /**
+     * Приглашение из `/user/queue/invite`, которое сейчас показано пользователю.
+     * null — диалога нет: приглашение принято, отклонено или истекло.
+     */
+    val pendingInvite: InviteEvent? = null,
+    /** true, пока выполняется accept/decline — кнопки диалога блокируются. */
+    val isInviteActionInProgress: Boolean = false,
+    /** Ошибка accept/decline, которую показываем внутри диалога приглашения. */
+    val inviteErrorMessage: String? = null,
+    /**
+     * Игра началась (`/user/queue/gameStarted`). Это единственный источник
+     * `gameId`; экран лобби по этому полю уходит на игровой экран.
+     */
+    val gameStarted: GameStartedEvent? = null,
 )
 
 /**

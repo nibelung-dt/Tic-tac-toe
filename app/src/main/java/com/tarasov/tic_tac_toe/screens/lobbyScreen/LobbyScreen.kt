@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -25,8 +28,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tarasov.tic_tac_toe.data.User
+import com.tarasov.tic_tac_toe.data.remote.ws.InviteEvent
 import com.tarasov.tic_tac_toe.ui.theme.TictactoeTheme
+import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
+import java.time.Instant
+import java.util.UUID
 
 /**
  * Route-обёртка: подписывается на LobbyViewModel из Koin.
@@ -39,24 +46,36 @@ fun LobbyRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // Переход в игру — только по событию gameStarted: HTTP-ответ на accept
+    // не содержит gameId. Ключ LaunchedEffect не даёт перейти повторно.
+    LaunchedEffect(uiState.gameStarted?.gameId) {
+        if (uiState.gameStarted != null) {
+            onEnterToGame()
+            viewModel.consumeGameStarted()
+        }
+    }
+
     LobbyScreen(
         uiState = uiState,
-        onInviteClick = { id -> viewModel.inviteToGame(id) },
+        onInviteClick = viewModel::inviteToGame,
         onRetryClick = viewModel::getUsers,
-        onEnterToGame = onEnterToGame,
-        modifier = modifier
+        onAcceptInvite = viewModel::acceptInvite,
+        onDeclineInvite = viewModel::declineInvite,
+        modifier = modifier,
     )
 }
 
 /**
- * Чистый stateless UI: загрузка / ошибка / пустой список / список игроков.
+ * Чистый stateless UI: загрузка / ошибка / пустой список / список игроков
+ * и диалог входящего приглашения.
  */
 @Composable
 fun LobbyScreen(
     uiState: LobbyUiState,
     onInviteClick: (Long) -> Unit,
     onRetryClick: () -> Unit,
-    onEnterToGame: () -> Unit,
+    onAcceptInvite: () -> Unit,
+    onDeclineInvite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -83,14 +102,23 @@ fun LobbyScreen(
                     items(items = uiState.users) { user ->
                         UserItem(
                             user = user,
-                            onInviteClick = { onInviteClick(user.id) }, //TODO сюда нужно отправлять id инвайта
-                            onEnterToGame = { onEnterToGame() }
+                            onInviteClick = { onInviteClick(user.id) },
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
             }
         }
+    }
+
+    uiState.pendingInvite?.let { invite ->
+        InviteDialog(
+            invite = invite,
+            isActionInProgress = uiState.isInviteActionInProgress,
+            errorMessage = uiState.inviteErrorMessage,
+            onAccept = onAcceptInvite,
+            onDecline = onDeclineInvite,
+        )
     }
 }
 
@@ -144,12 +172,85 @@ private fun ErrorState(
     }
 }
 
+/**
+ * Диалог входящего приглашения. Закрывается сам по expiresAt
+ * (LobbyViewModel) либо после accept/decline.
+ */
+@Composable
+private fun InviteDialog(
+    invite: InviteEvent,
+    isActionInProgress: Boolean,
+    errorMessage: String?,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    val secondsLeft = rememberSecondsLeft(invite.expiresAt)
+
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Приглашение в игру") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${invite.from.username} приглашает вас в игру.")
+
+                Text(
+                    text = if (secondsLeft > 0) {
+                        "Осталось $secondsLeft с."
+                    } else {
+                        "Срок приглашения истёк."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+
+                errorMessage?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAccept,
+                enabled = !isActionInProgress && secondsLeft > 0,
+            ) {
+                Text("Принять")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDecline,
+                enabled = !isActionInProgress,
+            ) {
+                Text("Отклонить")
+            }
+        },
+    )
+}
+
+@Composable
+private fun rememberSecondsLeft(expiresAt: Instant): Int {
+    val seconds by produceState(initialValue = secondsUntil(expiresAt)) {
+        while (value > 0) {
+            delay(1_000)
+            value = secondsUntil(expiresAt)
+        }
+    }
+    return seconds
+}
+
+private fun secondsUntil(expiresAt: Instant): Int =
+    ((expiresAt.toEpochMilli() - System.currentTimeMillis()) / 1_000)
+        .toInt()
+        .coerceAtLeast(0)
+
 @Composable
 fun UserItem(
     modifier: Modifier = Modifier,
     user: User,
     onInviteClick: () -> Unit,
-    onEnterToGame: () -> Unit
 ) {
     Row(
         modifier = modifier
@@ -171,16 +272,6 @@ fun UserItem(
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-
-        Button(
-            modifier = Modifier,
-            onClick = onEnterToGame
-        ) {
-            Text(
-                text = "войти в игру",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
     }
 }
 
@@ -197,7 +288,29 @@ private fun LobbyScreenPreview() {
             ),
             onInviteClick = {},
             onRetryClick = {},
-            onEnterToGame = {}
+            onAcceptInvite = {},
+            onDeclineInvite = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Invite")
+@Composable
+private fun LobbyScreenInvitePreview() {
+    TictactoeTheme {
+        LobbyScreen(
+            uiState = LobbyUiState(
+                users = listOf(User(id = 1, username = "User 1")),
+                pendingInvite = InviteEvent(
+                    inviteId = UUID.randomUUID(),
+                    from = User(id = 2, username = "User 2"),
+                    expiresAt = Instant.now().plusSeconds(60),
+                ),
+            ),
+            onInviteClick = {},
+            onRetryClick = {},
+            onAcceptInvite = {},
+            onDeclineInvite = {},
         )
     }
 }
@@ -210,8 +323,8 @@ private fun LobbyScreenErrorPreview() {
             uiState = LobbyUiState(errorMessage = "Нет подключения к интернету"),
             onInviteClick = {},
             onRetryClick = {},
-            onEnterToGame = {}
+            onAcceptInvite = {},
+            onDeclineInvite = {},
         )
     }
 }
-
